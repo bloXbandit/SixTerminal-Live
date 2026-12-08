@@ -135,7 +135,11 @@ def main():
     for a in p.activities:
         h = a.planned_labor_units or 0
         if h <= 0: continue
-        ah = min(a.actual_labor_units or 0, h)
+        # Do NOT cap actual at planned. The Labour Record bars are payroll
+        # record rows: a token 60 h planned against the real hours the job
+        # burned that week, 23,820 and the like. Capping turned 570,148 h of
+        # payroll into 2,760 and P6 reads the assignment, not the activity.
+        ah = a.actual_labor_units or 0
         # Units/Time is the crew. P6 keeps Units = Duration x Units/Time, and
         # recalculates remaining units from it when the activity reschedules,
         # so an assignment delivered with Units/Time of zero can have its
@@ -143,13 +147,17 @@ def main():
         # calendar is 10 a day, so hours / duration-hours is exactly the
         # number of men on the row.
         dur_h = a.planned_duration or 0
+        # from PLANNED, not actual. Units/Time is the crew the work is
+        # staffed at. The payroll bars carry far more actual than planned and
+        # deriving a rate from that would read as a 484 man crew.
         upt = round(h / dur_h, 4) if dur_h > 0 else 0.0
         rem_h = max(0.0, (a.remaining_duration if a.remaining_duration is not None
                           else dur_h) or 0.0)
-        rupt = round((h - ah) / rem_h, 4) if rem_h > 0 else upt
+        rupt = round(max(0.0, h - ah) / rem_h, 4) if rem_h > 0 else upt
         ass = ResourceAssignment(
             uid=str(800000 + n), activity_uid=a.uid, resource_uid=res.uid,
-            planned_units=h, actual_units=ah, remaining_units=round(h - ah, 2),
+            planned_units=h, actual_units=ah,
+            remaining_units=round(max(0.0, h - ah), 2),
             planned_cost=0.0, actual_cost=0.0, rate=res.rate or 0.0,
             role_uid=None, extras={})
         # the writer reads these off the object, not out of extras
@@ -176,6 +184,11 @@ def main():
     print(f'finish {fin0} -> {max((a.early_finish or "" for a in p.activities))}')
     bad = [a for a in p.activities if (a.actual_labor_units or 0) >
            (a.planned_labor_units or 0) + 0.5 and not SKIP.match(a.activity_id or '')]
+    labs = [x for x in p.resource_assignments
+            if SKIP.match(next((a.activity_id for a in p.activities
+                                if a.uid == x.activity_uid), ''))]
+    print(f'Labour Record assignments {len(labs)}: '
+          f'actual {sum(x.actual_units or 0 for x in labs):,.0f} h kept')
     print(f'rows where actual now exceeds planned: {len(bad)}')
     assert not bad
     mx = max((len(str(v)) for a in p.activities for v in (a.udfs or {}).values() if v), default=0)
