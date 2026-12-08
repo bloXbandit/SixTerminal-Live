@@ -55,14 +55,25 @@ def main():
         except Exception: b=0.0
         wk.append((dt.date(int(r[0]),MO[str(r[2])],int(r[3])), b))
     wk.sort()
+    base_all=sum(b for _,b in wk)
+    # month, not quarter: a quarterly bar pays out flat across 13 weeks, which
+    # lays a plateau under the curve instead of following it. The week ending
+    # date is credited to the month it falls in.
+    p=load_xml(SRC)
+    DD=dt.date.fromisoformat(str(p.data_date)[:10])
+    # only the weeks from the data date forward can carry a bar. A Start On or
+    # After constraint cannot pull work into the past, so weighting against
+    # elapsed weeks just piles every back dated bar onto the data date. The
+    # baseline weight that has already gone by is dropped and the gap is
+    # spread across the months still ahead of us.
+    wk=[(d,b) for d,b in wk if d>=DD]
     base_tot=sum(b for _,b in wk)
     q=collections.defaultdict(float)
-    for d,b in wk: q[(d.year,(d.month-1)//3+1)]+=b
-    quarters=[k for k in sorted(q) if q[k]>0]
-    print(f'baseline curve: {len(wk)} weeks, {base_tot:,.0f} h, '
-          f'{len(quarters)} quarters with hours')
-
-    p=load_xml(SRC)
+    for d,b in wk: q[(d.year,d.month)]+=b
+    months=[k for k in sorted(q) if q[k]>0]
+    print(f'baseline curve: {base_all:,.0f} h over 85 weeks; '
+          f'{base_tot:,.0f} h in the {len(wk)} weeks from the data date '
+          f'{DD} forward, across {len(months)} months')
     W={w.uid:w for w in p.wbs_nodes}
     cur=sum(a.planned_labor_units or 0 for a in p.activities)
     gap=TARGET-cur
@@ -107,27 +118,28 @@ def main():
             c+=dt.timedelta(days=1)
             if c.weekday()<5: n+=1
         return n
-    def qspan(y,qq):
-        s=dt.date(y,(qq-1)*3+1,1)
-        e=dt.date(y+(1 if qq==4 else 0),1 if qq==4 else qq*3+1,1)-dt.timedelta(days=1)
+    def mspan(y,mm):
+        s=dt.date(y,mm,1)
+        e=dt.date(y+(1 if mm==12 else 0),1 if mm==12 else mm+1,1)-dt.timedelta(days=1)
         return s,e
 
     made=[]
     for fi,(nm,tot) in enumerate(alloc):
-        for y,qq in quarters:
-            share=q[(y,qq)]/base_tot
+        for y,mm in months:
+            share=q[(y,mm)]/base_tot
             hrs=round(tot*share,1)
             if hrs<1: continue
-            s,e=qspan(y,qq)
+            s,e=mspan(y,mm)
+            if s<DD: s=DD
             days=max(1,wd(s,e))
             men=max(1,round(hrs/(H*days)))
             b=copy.deepcopy(tmplA)
             b.uid=str(nextA); nextA+=1
-            aid=f'MDC3.IND.{fi+1}{y%100:02d}{qq}0'
+            aid=f'MDC3.IND.{fi+1}{y%100:02d}{mm:02d}'
             while aid in byid: aid+='x'
             byid.add(aid)
             b.activity_id=aid
-            b.name=f'{nm} - {y} Q{qq}'
+            b.name=f'{nm} - {y}-{mm:02d}'
             b.wbs_uid=fol.uid
             b.activity_type='Task Dependent'
             b.planned_duration=days*8.0
@@ -150,7 +162,7 @@ def main():
                     'Comments':(f'Indirect support labour, added to cover the scope the '
                                 f'schedule carries no activities for. Hours are this code s '
                                 f'share of the {gap:,.0f} h gap to the estimators 605,707 h '
-                                f'baseline, spread by the baseline curve weight for {y} Q{qq}. '
+                                f'baseline, spread by the baseline curve weight for {y}-{mm:02d}. '
                                 f'Not a field work package.')[:248]}
             p.activities.append(b); made.append(b)
             y2=copy.deepcopy(tmplRA)
