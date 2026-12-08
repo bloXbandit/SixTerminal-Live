@@ -116,21 +116,55 @@ def main():
     res = (p.resources or [None])[0]
     assert res is not None, 'no resource in the file to assign against'
     print(f'\n2. assignments against {res.name!r} (uid {res.uid}, rate left as P6 has it)')
+    # zero duration rows acting as milestones carry 61.8 h apiece in the
+    # source. There is no crew on a flag, and an assignment with no duration
+    # has no Units/Time P6 can hold, so the hours come off.
+    flags = [a for a in p.activities
+             if (a.planned_duration or 0) <= 0 and (a.planned_labor_units or 0) > 0
+             and not (a.actual_labor_units or 0)]
+    fh = sum(a.planned_labor_units or 0 for a in flags)
+    for a in flags:
+        a.planned_labor_units = 0.0
+        a.remaining_labor_units = 0.0
+        a.actual_labor_units = 0.0
+    print(f'   {len(flags)} zero-duration milestone flags cleared of {fh:,.0f} h')
+
     before = len(p.resource_assignments or [])
     p.resource_assignments = []
-    n = 1
+    n = 1; upts = []
     for a in p.activities:
         h = a.planned_labor_units or 0
         if h <= 0: continue
         ah = min(a.actual_labor_units or 0, h)
-        p.resource_assignments.append(ResourceAssignment(
+        # Units/Time is the crew. P6 keeps Units = Duration x Units/Time, and
+        # recalculates remaining units from it when the activity reschedules,
+        # so an assignment delivered with Units/Time of zero can have its
+        # hours wiped on the next F9. Duration is in calendar hours and the
+        # calendar is 10 a day, so hours / duration-hours is exactly the
+        # number of men on the row.
+        dur_h = a.planned_duration or 0
+        upt = round(h / dur_h, 4) if dur_h > 0 else 0.0
+        rem_h = max(0.0, (a.remaining_duration if a.remaining_duration is not None
+                          else dur_h) or 0.0)
+        rupt = round((h - ah) / rem_h, 4) if rem_h > 0 else upt
+        ass = ResourceAssignment(
             uid=str(800000 + n), activity_uid=a.uid, resource_uid=res.uid,
             planned_units=h, actual_units=ah, remaining_units=round(h - ah, 2),
             planned_cost=0.0, actual_cost=0.0, rate=res.rate or 0.0,
-            role_uid=None, extras={}))
+            role_uid=None, extras={})
+        # the writer reads these off the object, not out of extras
+        ass.planned_units_per_time = upt
+        ass.remaining_units_per_time = rupt
+        p.resource_assignments.append(ass)
+        upts.append(upt)
         n += 1
     ra = sum(x.planned_units or 0 for x in p.resource_assignments)
     print(f'   {before} -> {len(p.resource_assignments)} assignments, {ra:,.0f} h')
+    import statistics as _st
+    nz = [u for u in upts if u > 0]
+    print(f'   Units/Time set on {len(nz)} of {len(upts)}: '
+          f'min {min(nz):.2f} median {_st.median(nz):.2f} max {max(nz):.2f} '
+          f'(this is the crew size)')
 
     compute_dates(p, hold_unlinked_dates=True, apply_dates=False)
     tot = sum(a.planned_labor_units or 0 for a in p.activities)
