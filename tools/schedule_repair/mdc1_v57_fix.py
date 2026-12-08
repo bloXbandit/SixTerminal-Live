@@ -148,7 +148,12 @@ def main():
     print(f'longest UDF {mx} (P6 limit 255)')
     cu = collections.Counter(c.type for c in p.calendars)
     print(f'calendar types now: {dict(cu)}')
-    write_p6_xml(p, DST)
+    # Assignments only, pointed at resource 4147, which lives in the P6
+    # resource pool and is why the original export carried no <Resource>
+    # block at all. Writing one would put a resource named after a reader
+    # placeholder into the library, and drag its own 8 hour global calendar
+    # in with it.
+    write_p6_xml(p, DST, include_resources=str(res.uid))
     print(f'wrote {DST}')
 
 main()
