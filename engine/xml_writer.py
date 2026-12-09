@@ -1970,12 +1970,26 @@ def _write_resource_assignment(
     _sub(ra, "ActivityObjectId", activity_oid_map[activity_key])
     _sub(ra, "ActualCost", _num(act_cost))
     _nil(ra, "ActualCurve")
-    _nil(ra, "ActualFinishDate")
+    # P6's own exports carry the assignment's actual dates, and it spreads
+    # actual units across them. Leaving them nil makes a bar that holds a
+    # week of payroll land wherever P6 decides. Take them from the
+    # assignment if it names them, otherwise from the activity.
+    _a_start = _get_any(assignment, "actual_start", "actual_start_date",
+                        default=getattr(act, "actual_start", None))
+    _a_finish = _get_any(assignment, "actual_finish", "actual_finish_date",
+                         default=getattr(act, "actual_finish", None))
+    if _a_finish and act_units > 0:
+        _sub(ra, "ActualFinishDate", _dt_activity_finish(_a_finish, act))
+    else:
+        _nil(ra, "ActualFinishDate")
     _sub(ra, "ActualOvertimeCost", "0")
     _sub(ra, "ActualOvertimeUnits", "0")
     _sub(ra, "ActualRegularCost", _num(act_cost))
     _sub(ra, "ActualRegularUnits", _num(act_units))
-    _nil(ra, "ActualStartDate")
+    if _a_start and act_units > 0:
+        _sub(ra, "ActualStartDate", _dt_activity_start(_a_start, act))
+    else:
+        _nil(ra, "ActualStartDate")
     _sub(ra, "ActualThisPeriodCost", "0")
     _sub(ra, "ActualThisPeriodUnits", "0")
     _sub(ra, "ActualUnits", _num(act_units))
