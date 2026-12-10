@@ -139,7 +139,25 @@ def main():
           f'{max(a.early_finish for a in p.activities)}')
     crews = [int((a.udfs or {}).get('Number of Electricians') or 0) for a in made]
     print(f'crew the curve implies: {min(crews)} to {max(crews)} men')
-    write_p6_xml(p, DST, include_resources=True)
+    # Assignments only, and no global calendars. Their P6 login has create
+    # privilege on neither, so a Resource block fails the import outright and
+    # the writer's scaffolding globals each warn and leave a dangling base
+    # reference behind them.
+    write_p6_xml(p, DST, include_resources=str(res.uid))
+    raw = open(DST, encoding='utf-8').read()
+    gids = []; out = []
+    for blk in re.split(r'(?s)(<Calendar>.*?</Calendar>)', raw):
+        if blk.startswith('<Calendar>') and re.search(r'<Type>Global</Type>', blk):
+            m = re.search(r'<ObjectId>(\d+)</ObjectId>', blk)
+            if m: gids.append(m.group(1))
+            continue
+        out.append(blk)
+    raw = ''.join(out)
+    for g in gids:
+        raw = raw.replace(f'<BaseCalendarObjectId>{g}</BaseCalendarObjectId>',
+                          '<BaseCalendarObjectId xsi:nil="true" />')
+    open(DST, 'w', encoding='utf-8').write(raw)
+    print(f'dropped {len(gids)} global calendars, wrote assignments only')
     raw = open(DST, encoding='utf-8', errors='replace').read()
     print(f'Resource blocks {len(re.findall(r"<Resource>", raw))}, '
           f'assignment records {len(re.findall(r"<ResourceAssignment>", raw))}')

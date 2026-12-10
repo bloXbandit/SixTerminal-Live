@@ -30,6 +30,7 @@ def main():
     res = p.resources[0]
     print(f'resource was  id={res.id!r} name={res.name!r} '
           f'calendar={res.calendar_uid} rate={res.rate}')
+    # kept on the object for the assignment mapping, not written to the file
     res.id = RES_ID
     res.name = RES_ID
     res.type = 'Labor'
@@ -63,7 +64,37 @@ def main():
         if x.planned_units_per_time: fixed += 1
     print(f'Units/Time recomputed on {fixed} of {len(p.resource_assignments or [])} assignments')
 
-    write_p6_xml(p, DST, include_resources=True)
+    # Assignments only, pointed at the resource already in the database.
+    # Their P6 login has no create privilege on Resource, so a Resource block
+    # makes the import die with BoSecurityException rather than match the
+    # existing one. With nothing to create there is no privilege to check.
+    write_p6_xml(p, DST, include_resources=str(res.uid))
+
+    # Their P6 login cannot create global calendars either, so the writer's
+    # four scaffolding globals each log "not created as security privilege is
+    # not assigned" and leave the project calendars pointing at a base that
+    # does not exist. Nothing uses them: the only references are
+    # BaseCalendarObjectId on the project calendars, and each of those carries
+    # its own work days and holidays, so inheritance buys nothing. Dropped,
+    # and those base references cleared, so the file asks P6 to create nothing
+    # outside the project.
+    raw = open(DST, encoding='utf-8').read()
+    gids = []
+    out = []
+    for blk in re.split(r'(?s)(<Calendar>.*?</Calendar>)', raw):
+        if blk.startswith('<Calendar>') and re.search(r'<Type>Global</Type>', blk):
+            m = re.search(r'<ObjectId>(\d+)</ObjectId>', blk)
+            if m: gids.append(m.group(1))
+            continue
+        out.append(blk)
+    raw = ''.join(out)
+    for g in gids:
+        raw = raw.replace(f'<BaseCalendarObjectId>{g}</BaseCalendarObjectId>',
+                          '<BaseCalendarObjectId xsi:nil="true" />')
+    left = re.findall(r'<BaseCalendarObjectId>(\d+)</BaseCalendarObjectId>', raw)
+    open(DST, 'w', encoding='utf-8').write(raw)
+    print(f'dropped {len(gids)} unused global calendars {gids}; '
+          f'base references still pointing at one: {len(left)}')
 
     raw = open(DST, encoding='utf-8', errors='replace').read()
     blocks = re.findall(r'<Resource>.*?</Resource>', raw, re.S)
