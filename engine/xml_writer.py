@@ -966,6 +966,33 @@ def _get_any(obj: Any, *names: str, default: Any = None) -> Any:
     return default
 
 
+_PRIMARY_RES_CACHE: Dict[int, Dict[str, str]] = {}
+
+
+def _primary_res_oid(act, project, explicit):
+    """The resource ObjectId for an activity's Primary Resource field.
+
+    Uses what the activity names if it names one; otherwise the resource on
+    that activity's own assignment, which is what a native P6 export carries.
+    Cached per project because this is called once per activity.
+    """
+    if explicit:
+        return explicit
+    if project is None:
+        return None
+    key = id(project)
+    table = _PRIMARY_RES_CACHE.get(key)
+    if table is None:
+        table = {}
+        for x in (getattr(project, "resource_assignments", None) or []):
+            a_uid = _key(getattr(x, "activity_uid", None))
+            r_uid = getattr(x, "resource_uid", None)
+            if a_uid and r_uid and a_uid not in table:
+                table[a_uid] = r_uid
+        _PRIMARY_RES_CACHE[key] = table
+    return table.get(_key(getattr(act, "uid", None)))
+
+
 def _project_assignments(project: Project) -> list:
     """Return resource assignments if the model exposes them; otherwise none."""
     for attr in ("resource_assignments", "assignments", "activity_resource_assignments"):
@@ -1832,7 +1859,17 @@ def _write_activity(
     else:
         _nil(a, "PrimaryConstraintType")
 
-    _nil(a, "PrimaryResourceObjectId")
+    # P6's Primary Resource column reads this. A native export sets it on every
+    # activity that carries an assignment and leaves it nil on the rest, so an
+    # activity with hours but no primary resource shows a blank column even
+    # though its assignment is there. Taken from the activity if it names one,
+    # otherwise from the resource on its own assignment.
+    _prim = _get_any(act, "primary_resource_uid", "primary_resource_object_id")
+    _prim = _primary_res_oid(act, project, _prim)
+    if _prim:
+        _sub(a, "PrimaryResourceObjectId", str(_prim))
+    else:
+        _nil(a, "PrimaryResourceObjectId")
     _sub(a, "ProjectObjectId",  proj_uid)
     _sub(a, "RemainingDuration", str(rem))
 
@@ -2003,7 +2040,11 @@ def _write_resource_assignment(
         _nil(ra, "FinishDate")
     _sub(ra, "GUID", _guid())
     _sub(ra, "IsCostUnitsLinked", "1")
-    _sub(ra, "IsPrimaryResource", "0")
+    # One assignment per activity here, so it is that activity's primary.
+    # A native export carries 1 on every assignment; leaving 0 is what makes
+    # the Primary Resource column blank.
+    _sub(ra, "IsPrimaryResource",
+         "1" if _get_any(assignment, "is_primary", default=True) else "0")
     _sub(ra, "ObjectId", assignment_oid)
     _sub(ra, "OvertimeFactor", "0")
     _sub(ra, "PlannedCost", str(planned_cost or 0))
