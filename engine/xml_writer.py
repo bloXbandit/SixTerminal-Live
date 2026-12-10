@@ -2340,9 +2340,11 @@ def _write_p6_xml_impl(project: Project, output_path: str,
         _write_activity(proj_el, act, proj_uid, activity_oid_map, wbs_oid_map,
                         calendar_oid_map, udf_oid_map, project)
 
-    for rel in valid_relations:
-        _write_relationship(proj_el, rel, proj_uid, activity_oid_map, relationship_oid_map)
-
+    # Assignments BEFORE relationships. P6 rejects the other order with
+    # "Resource assignment appears out of order" and stops the import. Both
+    # native exports checked put them this way inside Project: WBS, Activity,
+    # ResourceAssignment, Relationship.
+    #
     # If the app carries assignments, export them with safe 83400+ ObjectIds.
     # If not, no orphan Resource/ResourceRate blocks are written above.
     res_type_by_uid = {_key(r.uid): (r.type if r.type in _RES_TYPES else "Labor")
@@ -2370,6 +2372,9 @@ def _write_p6_xml_impl(project: Project, output_path: str,
             res_oid_map,
             res_type_by_uid,
         )
+
+    for rel in valid_relations:
+        _write_relationship(proj_el, rel, proj_uid, activity_oid_map, relationship_oid_map)
 
     # Native export includes ScheduleOptions after relationships/assignments.
     _write_schedule_options(proj_el, proj_uid)
