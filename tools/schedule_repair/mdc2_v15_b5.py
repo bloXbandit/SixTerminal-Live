@@ -25,7 +25,6 @@ def mk(id,name,w,cal,days,start,ms=False):
 for u in A:
     if u in IND or H0.get(u,0)<=0:continue
     if u not in GRP:GRP[u]='vdc' if '.VDC.' in A[u].activity_id else 'slab'
-    if GRP[u]=='sec':H0[u]=(8428-164)/6
     if GRP[u]=='grd':H0[u]=H0[u]*21700/36000
 FIX={'bus','dc','shore','sec','sltg','grd'}
 GC_A=9171.;IN_A=26174.;PF_A=10412.5;DI_A=50418.5;TOT=766598.
@@ -53,12 +52,56 @@ def fit(us,target,mincrew=1):
         if tot(k)<target:lo=k
         else:hi=k
     t=tot(lo);return t,lo
-r=[]
-for n,us,t in(('fixed',fx,base(fx)),('gen',gn,base(gn)*m+GG),('hall',hl,HB*m+HG),('other',ot,base(ot)*m)):
-    a,k=fit(us,t);c=sorted(CR[u] for u in us);print(f'{n}: target {t:,.0f} got {a:,.0f} mult {k:.2f} crews median {c[len(c)//2]} p90 {c[int(len(c)*.9)]} max {c[-1]}');r.append(a)
+BUD={'Fire alarm and VESDA':('350.501 / 380.502',26981,2405.5,0),'Security':('380.505',8428,164,0),'Telecom and special systems':('380.504 / 380.506',9893,0,0),'DC power':('380.509',5859,0,0),'Bus duct':('300.114',15429,0,0),'Shore power':('300.112',5900,0,0),
+ 'Site lighting':('140.204',7000,0,0),'Grounding':('360.306',23000,1303,0),'Lightning protection':('360.307',1189,47,0),'Slab and site conduit':('140.1 / 141',4400,2716,0),
+ 'Commissioning support':('no budget code',15000,0,0),
+ 'Lighting and controls':('330.401-403',42333,25606,1),'Medium voltage':('360.301',12738,8516,1),'Low voltage conduit and feeders':('360.302 / 320.1 / 300.3',99600,4940,1),'Mechanical power wiring':('320.305',49000,206,1),'Branch, devices and in-wall':('300.304 / 300.1 / 200.1',36641,4000,1),'Equipment set, test and start up':('300.101-111 / 115 / 308',20500,515,1)}
+def bucket(u):
+    n=A[u].name;g=GRP[u];S1=lambda r:re.search(r,n,re.I)
+    if g in('bus','dc','shore','sltg','grd'):return {'bus':'Bus duct','dc':'DC power','shore':'Shore power','sltg':'Site lighting','grd':'Grounding'}[g]
+    if g=='sec':return 'Telecom and special systems' if 'Telecom' in n else 'Security'
+    if g=='fa' or S1('vesda'):return 'Fire alarm and VESDA'
+    if S1('lightning'):return 'Lightning protection'
+    if S1('in-slab|saw cut|core drill|under slab') or (g=='slab' and n=='Electrical'):return 'Slab and site conduit'
+    if g=='slab' or S1('fiber'):return 'Low voltage conduit and feeders'
+    if S1('MV Ductbank|tie-in MV|MV Distribution|MSG to'):return 'Medium voltage'
+    if g=='cx':return 'Commissioning support'
+    if S1('OH Branch|Overhead Branch|Rough In Elec|Electrical OH/|OH Electrical/|Rough In/ FA') and not S1('^FA'):return 'Lighting and controls'
+    if S1('testing|start.?up|energiz|QA/QC|^set |skids|panel ?board|layout|MEG|install equip|station batt|set equipment'):return 'Equipment set, test and start up'
+    if S1('lighting|install lights') or (ROOM.get(u,'').startswith('DH') and S1('hangers|ceiling grid dev')):return 'Lighting and controls'
+    if g=='hv' and S1('pull|termination'):return 'Medium voltage'
+    if S1('trim|wall|rough-in - DH') or (ROOM.get(u,'').startswith('DH')) or g=='adm' or S1('Overhead Branch'):return 'Branch, devices and in-wall'
+    if g in('hall','cup','roof'):return 'Mechanical power wiring'
+    return 'Low voltage conduit and feeders'
+BK={u:bucket(u) for u in work};LOW=2
+def fitcap(us,target,cap):
+    lo,hi=0.05,20
+    def tot(k):
+        z=0
+        for u in us:
+            c=min(cap,max(1 if H0[u]/(rem(u)*8)<2 else LOW,round(H0[u]*frac(u)*k/(rem(u)*hpd(u)))));CR[u]=c;z+=c*rem(u)*hpd(u)
+        return z
+    for _ in range(45):
+        k=(lo+hi)/2
+        if tot(k)<target:lo=k
+        else:hi=k
+    return tot(lo),lo
+fixv=sum(v[1] for v in BUD.values() if not v[3]);gro=sum(v[1] for v in BUD.values() if v[3]);DT=RD+DI_A;K=(DT-fixv)/gro
+print('direct total %.0f, budget %.0f, uplift on growing codes %.3f'%(DT,fixv+gro,K));r=[]
+CAPN=float(ARG[3]) if len(ARG)>3 else 12
+for b,(c,bd,us_,gr) in BUD.items():
+    us=[u for u in work if BK[u]==b];t=max(0,bd*(K if gr else 1)-us_);a_,k=fitcap(us,t,CAPN)
+    typ=lambda u:re.sub(r'[\d(].*','',A[u].name)
+    tw=collections.Counter()
+    for u in us:tw[typ(u)]+=rem(u)*hpd(u)
+    for u in sorted(us,key=lambda u:(-tw[typ(u)],typ(u),str(T[u][0]))):
+        d=rem(u)*hpd(u)
+        if a_+d<=t+d/2 and CR[u]<CAPN:CR[u]+=1;a_+=d
+    cs=collections.Counter(CR[u] for u in us);r.append(a_)
+    print(f'{b:34s} n{len(us):4d} budget {bd:7,.0f} used {us_:7,.0f} target left {t:8,.0f} got {a_:8,.0f} mult {k:.2f} crews {sorted(cs.items())}')
 resid=RD-sum(r)
 # nudge whole crews on the largest rows until the residual is small
-for u in sorted(ot+gn,key=lambda u:-rem(u)*hpd(u)):
+for u in sorted([u for u in work if BUD[BK[u]][3] and CR[u]<CAPN],key=lambda u:-rem(u)*hpd(u)) if abs(resid)<8000 else []:
     d=rem(u)*hpd(u)
     if abs(resid)>=d and (resid>0 or CR[u]>3):CR[u]+=1 if resid>0 else -1;resid-=d if resid>0 else -d
 print('left over after whole crews %.0f h (goes to forward supervision)'%resid)
@@ -67,8 +110,9 @@ for u in work:
     rm_=CR[u]*rem(u)*hpd(u);f=frac(u);ac=round(rm_*(1-f)/f) if f<1 else 0.
     HRS[u]=[rm_+ac,ac,rm_,CR[u]]
 
+if len(ARG)>4:sys.exit()
 # ---- crew limit: ramp from today's payroll head count, crews released room to room ----
-START,STEP,TOPN=[float(x) for x in ARG] if ARG else (130.,45.,460.)
+START,STEP,TOPN=[float(x) for x in ARG[:3]] if ARG else (130.,45.,460.)
 def level():
     p.relations=[Relation(uid=str(500000+i),predecessor_uid=a,successor_uid=b,type=t,lag=l) for i,((a,b),(t,l)) in enumerate(rel.items()) if a in A and b in A]
     compute_dates(p,hold_unlinked_dates=False,apply_dates=True)
@@ -223,11 +267,12 @@ for u,a in A.items():
     if v:
         a.planned_labor_units,a.actual_labor_units,a.remaining_labor_units=v[0],v[1],v[2];a.udfs['Number of Electricians']=str(v[3])
         g=GRP.get(u)
-        if g in('gen','hall') and v[2]>0:x=round(v[2]*(1-(bg if g=='gen' else bh)));grow+=x;c.append(f'October growth: {x} of {round(v[0])} hours.')
+        if g in('gen','hall') and v[2]>0:x=round(v[2]*(1-(bg if g=='gen' else bh)));grow+=x;c.append('Includes October growth.')
     if u in ST and a.activity_id[:8]!='MDC2.REC':
         w=WHY[ST[u][4]]
         if ST[u][4]=='assumed' and ST[u][0]=='I':w='Progress assumed from the October schedule. Confirm in field.'
         if w and not P.get(u,[''])[0].startswith('Precon'):c.insert(0,w)
+    if u in BK:c.append(f'Cost code {BUD[BK[u]][0]}.')
     if ORIG.get(u) and ORIG[u]!=a.activity_id:c.append(f'Was {ORIG[u]}.')
     if c:a.udfs['COMMENTS']=' '.join(c)
 print('growth tagged',grow)
@@ -257,4 +302,4 @@ for r_ in openpyxl.load_workbook(glob.glob(S+'mdc2_pbi/*Actual_Hours_MDC2*')[0])
 print('week: ours all / direct / workers at 50h / Power BI projection')
 for e in sorted(wkh):print(e,round(wkh[e]),round(dirw[e]),round(wkh[e]/50),round(pj.get(e,0)))
 print({ph:(A[CXP[ph]['m3s']].early_start[:10],A[CXP[ph]['msc']].early_finish[:10]) for ph in'123'})
-pickle.dump(dict(p=p,HRS=HRS,LOG=dict(LOG),ST=ST,T=T,GRP=GRP,ROOM=ROOM,ORIG=ORIG,CXP=CXP,P=P,LANE=LANE,H0=H0,CREWT=CREWT),open(S+'work/b5.pkl','wb'))
+pickle.dump(dict(p=p,HRS=HRS,LOG=dict(LOG),ST=ST,T=T,GRP=GRP,ROOM=ROOM,ORIG=ORIG,CXP=CXP,P=P,LANE=LANE,H0=H0,CREWT=CREWT,BK=BK,BUD=BUD,K=K),open(S+'work/b5.pkl','wb'))

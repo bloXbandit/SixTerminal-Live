@@ -240,6 +240,7 @@ for ph in '123':
     ref={'DH':[T[x] for x in T if re.search(rf'PH{ph}\.DH\d+[EW]\.',A[x].activity_id) and 'OH Branch Elec' in A[x].name],'RM':[T[x] for x in T if LANE.get(x)==('ER-trim',ph)]}
     for q,(nm,wn_) in enumerate((('data hall and galleries','DH'),('electrical and generator rooms','RM'))):
         z=sorted(ref[wn_]);a=new(f'MDC2.PH{ph}.SEC.{1000+10*q}',f'Security, WiFi and DAS Rough In - PH{ph} {nm}',byp(PHN[ph],'Security and Low Voltage'),20);T[a.uid]=[z[0][0],wadd(z[0][0],19)];ROOM[a.uid]=f'SEC{ph}{q}';LANE[a.uid]=('SEC','x');GRP[a.uid]='sec';H0[a.uid]=8428/8;LOG['added'].append((a.activity_id,a.name,1))
+        t0=T[a.uid];a=new(f'MDC2.PH{ph}.SEC.{1100+10*q}',f'Telecom and Special Systems Rough In - PH{ph} {nm}',a.wbs_uid,20);T[a.uid]=[wadd(t0[0],10),wadd(t0[0],29)];ROOM[a.uid]=f'SPC{ph}{q}';LANE[a.uid]=('SPC','x');GRP[a.uid]='sec';H0[a.uid]=9893/6;LOG['added'].append((a.activity_id,a.name,1))
     for q,(nm,kk,hh) in enumerate((('electrical, MV and HV rooms','ER-wall',5000),('generators','GEN-1150',3500),('data hall and galleries','H',3500))):
         z=sorted(T[x] for x in T if (LANE.get(x)==(kk,ph) if kk!='H' else re.search(rf'PH{ph}\.GL\d+[EW]\.',A[x].activity_id) and 'Wall MEP' in A[x].name))
         a=new(f'MDC2.PH{ph}.GRD.{1000+10*q}',f'Grounding and Bonding - PH{ph} {nm}',byp(PHN[ph],'Grounding'),30);T[a.uid]=[z[0][0],wadd(z[0][0],29)];ROOM[a.uid]=f'GRD{ph}{q}';LANE[a.uid]=('GRD'+kk,'x');GRP[a.uid]='grd';H0[a.uid]=hh;LOG['added'].append((a.activity_id,a.name,1))
