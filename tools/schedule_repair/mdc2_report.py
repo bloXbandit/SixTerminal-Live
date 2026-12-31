@@ -71,7 +71,7 @@ def img(s,cell,n,w):
     from PIL import Image
     W_=Image.open(VZ.V+n+'.png').size[0];s.insert_image(cell,VZ.V+n+'.png',{'x_scale':w/W_*200/96,'y_scale':w/W_*200/96,'object_position':1})
 VZ.manpower(W,A,{k:W[half[k]][0] for k in half});VZ.hours(W,A)
-img(sm,'F2','manpower',900);img(sm,'F31','hours',900)
+img(sm,'F2','manpower',900);img(sm,'F25','hours',900)
 MF=F(num_format='mmm yy',border=1,border_color=GR,align='center');hd=lambda k:W[half[k]][0]
 # ---- Delays
 de.set_column(0,0,42);de.set_column(1,3,12);de.set_column(4,4,3)
@@ -99,7 +99,7 @@ for j,(h1,h2) in enumerate((('February room type','February start'),('October ro
 da.set_column(11,14,13)
 Q=('Data!$M$2:$M$67','Data!$O$2:$O$67');Y=None
 ro.set_column(0,0,34);ro.set_column(1,3,13);ro.set_column(4,4,3)
-ro.write(0,0,'Our Room Starts: Spread Out in February, Stacked in October',TT);ro.set_row(0,26)
+ro.write(0,0,'Room Starts: February vs October',TT);ro.set_row(0,26)
 for c,h in enumerate(['66 rooms','February','October plan']): ro.write(1,c,h,HL if c==0 else H)
 wkm=[max(__import__('collections').Counter(v-D.timedelta(v.weekday()) for _,v in x).values()) for x in rs]
 W1=F(num_format='0',border=1,border_color=GR,align='center')
