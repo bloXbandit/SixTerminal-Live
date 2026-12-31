@@ -111,7 +111,7 @@ for u in work:
         if GRP[u] in('sec','grd','dc','shore','sltg'):k=int(max(3,min(9,round(H0[u]*frac(u)/(d*hpd(u))/1.12))))
     KC[u],SRC[u]=k,w_
     es=D_(A[u].early_start[:10]);late=max(0,cnt(T[u][0],es,C5)) if es>T[u][0] else 0;n=a.name;rm_=ROOM.get(u,'')
-    sc=min(late,40)/40*.40                                   # room behind the October date
+    sc=min(late,45)/45*.55                                   # room behind the October date
     sc+=min(d,12)/12*.20                                      # long tasks can use another person, one day tasks cannot
     if re.search(r'ERR|HVR',rm_):sc-=.20                      # single lineup rooms
     elif re.match(r'ER ',rm_):sc+=.08                         # two skid lineups
@@ -130,13 +130,13 @@ for b in BUD:
 TG={}
 for b,(c,bd,us_,gr) in BUD.items():
     if not gr:TG[b]=max(B0[b],min(B1[b],bd-us_))
-for b in('Low voltage conduit and feeders','Mechanical power wiring'):TG[b]=min(B0[b]+.8*(B1[b]-B0[b]),BUD[b][1]*K-BUD[b][2])
+for b in('Low voltage conduit and feeders','Mechanical power wiring'):TG[b]=min(B0[b]+.66*(B1[b]-B0[b]),BUD[b][1]*K-BUD[b][2])
 rest=[b for b in BUD if b not in TG];th=(RD-sum(TG.values())-sum(B0[b] for b in rest))/sum(B1[b]-B0[b] for b in rest);print('share of the bump used on the other codes %.2f'%th)
 for b in rest:TG[b]=B0[b]+max(0,min(1,th))*(B1[b]-B0[b])
 for b,(c,bd,us_,gr) in BUD.items():
     us=[u for u in work if BK[u]==b];h=B0[b]
     for u in us:CR[u]=KC[u]
-    steps=sorted([(SCO[u]-.22*q*3/max(3,KC[u]),str(T[u][0]),u) for u in us for q in range(int(cap_(u)-KC[u]))],key=lambda x:(-x[0],x[1]))
+    steps=sorted([(SCO[u]-(.10+.30*q)*(1.0 if KC[u]<8 else .9),str(T[u][0]),u) for u in us for q in range(int(cap_(u)-KC[u]))],key=lambda x:(-x[0],x[1]))
     for sc,_,u in steps:
         d=rem(u)*hpd(u)
         if h+d<=TG[b]+d/2:CR[u]+=1;h+=d
