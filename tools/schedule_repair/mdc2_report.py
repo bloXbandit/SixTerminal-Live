@@ -1,3 +1,5 @@
+import sys;sys.path.insert(0,'/tmp/claude-0/s/872804745886/scratchpad/repair')
+from roomstarts import SF,SO
 import xlsxwriter,openpyxl,glob,re,warnings,datetime as D
 from collections import defaultdict
 warnings.filterwarnings('ignore')
@@ -21,8 +23,8 @@ DT=F(num_format='m/d/yy',border=1,border_color=GR,align='center');PC=F(num_forma
 US=F(num_format='$#,##0',border=1,border_color=GR,align='center');USB=F(num_format='$#,##0',bold=True,border=1,border_color=GR,align='center',font_size=12)
 IN=F(num_format='#,##0',border=1,border_color=GR,align='center',bg_color='#FFF6CC',font_color='#0000FF');INU=F(num_format='$#,##0',border=1,border_color=GR,align='center',bg_color='#FFF6CC',font_color='#0000FF');INB=F(border=1,border_color=GR,bg_color='#FFF6CC',text_wrap=True);IND=F(border=1,border_color=GR,bg_color='#FFF6CC',num_format='m/d/yy',align='center')
 RED=F(num_format='0%',bold=True,border=1,border_color=GR,align='center',font_color='#B42318',bg_color='#FDECEA');TT=F(bold=True,font_size=16);NO=F(font_size=9,font_color='#595959')
-sm=wb.add_worksheet('Summary');de=wb.add_worksheet('Delays');co=wb.add_worksheet('Cost');cc=wb.add_worksheet('Cost Codes');fi=wb.add_worksheet('Fish');da=wb.add_worksheet('Data')
-for s in(sm,de,co,cc,fi): s.hide_gridlines(2)
+sm=wb.add_worksheet('Summary');de=wb.add_worksheet('Delays');ro=wb.add_worksheet('Rooms');co=wb.add_worksheet('Cost');cc=wb.add_worksheet('Cost Codes');fi=wb.add_worksheet('Fish');da=wb.add_worksheet('Data')
+for s in(sm,de,ro,co,cc,fi): s.hide_gridlines(2)
 # ---- Data
 for c,h in enumerate(['Week ending','Baseline hours','October hours','Actual hours','Baseline workers','October workers','Actual workers','Baseline total','October total','Actual total','Baseline curve','October curve','Baseline halfway','October halfway']): da.write(0,c,h,H)
 half={}
@@ -123,6 +125,42 @@ for i,(a,b,c,d) in enumerate((('2027-01-14','2027-06-07','2027-05-11','2027-09-0
 r+=5
 for c,h in enumerate(["Delays logged in Holder's schedule",'Start','Finish','Work days']): de.write(r,c,h,HL if c==0 else H)
 for i,(l,a,b,d) in enumerate((('Snow days','2026-01-26','2026-02-02',6),('Snow days','2026-02-23','2026-03-02',6),('MDC-1 precast erection finish','2026-06-02','2026-06-16',10),('Deep telecom install, NW corner','2026-07-22','2026-08-05',11))): de.write(r+1+i,0,l,T);de.write_datetime(r+1+i,1,p(a),DT);de.write_datetime(r+1+i,2,p(b),DT);de.write(r+1+i,3,d,N)
+# ---- Rooms
+rs=[[(k[0],v) for k,v in sorted(S_.items(),key=lambda x:x[1]) if k!=('Gen','314')] for S_ in(SF,SO)]
+assert len(rs[0])==len(rs[1])==66
+for j,(h1,h2) in enumerate((('February room type','February start'),('October room type','October start'))):
+    da.write(0,22+2*j,h1,H);da.write(0,23+2*j,h2,H)
+    for i,(t_,v) in enumerate(rs[j]): da.write(1+i,22+2*j,t_,T);da.write_datetime(1+i,23+2*j,D.datetime(v.year,v.month,v.day),DT)
+da.set_column(22,25,13)
+Q=('Data!$X$2:$X$67','Data!$Z$2:$Z$67');Y=('Data!$W$2:$W$67','Data!$Y$2:$Y$67')
+ro.set_column(0,0,34);ro.set_column(1,3,13);ro.set_column(4,4,3)
+ro.write(0,0,'Our Room Starts: Spread Out in February, Stacked in October',TT);ro.set_row(0,26)
+for c,h in enumerate(['66 rooms','February','October plan']): ro.write(1,c,h,HL if c==0 else H)
+wkm=[max(__import__('collections').Counter(v-D.timedelta(v.weekday()) for _,v in x).values()) for x in rs]
+W1=F(num_format='0',border=1,border_color=GR,align='center')
+for i,(l,fx) in enumerate((('Start before 10/1/26',lambda j:f'=COUNTIF({Q[j]},"<"&DATE(2026,10,1))'),('Start October to December',lambda j:f'=COUNTIFS({Q[j]},">="&DATE(2026,10,1),{Q[j]},"<"&DATE(2027,1,1))'),('Most starting in one week',lambda j:wkm[j]),('Weeks from first to last start',lambda j:f'=(MAX({Q[j]})-MIN({Q[j]}))/7'))):
+    ro.write(2+i,0,l,TB)
+    for j in(0,1): ro.write(2+i,1+j,fx(j),W1)
+for c,h in enumerate(['First room to start','February','October plan','Days moved']): ro.write(7,c,h,HL if c==0 else H)
+for i,(l,t_) in enumerate((('Electrical rooms (24)','ER'),('MV and HV rooms (15)','MV/HV'),('Generator rooms (27)','Gen'))):
+    ro.write(8+i,0,l,T)
+    for j in(0,1):
+        a=[k for k,(q,_) in enumerate(rs[j]) if q==t_][0]+2; ro.write_formula(8+i,1+j,f"=Data!{'XZ'[j]}{a}",DT)
+    ro.write_formula(8+i,3,f'=C{9+i}-B{9+i}',S)
+for c,h in enumerate(['Engines set together in October','February first','February last','October plan']): ro.write(12,c,h,HL if c==0 else H)
+for i,(l,a,b,c_) in enumerate((('Gen 315 to 318 (4 engines)','2026-09-22','2026-10-20','2026-11-20'),('Gen 319 to 324 (6 engines)','2026-10-27','2027-01-05','2026-12-30'),('Gen 325 to 328 (4 engines)','2026-12-18','2027-02-26','2027-02-17'))):
+    ro.write(13+i,0,l,T)
+    for c,v in enumerate((a,b,c_)): ro.write_datetime(13+i,1+c,p(v),DT)
+ro.write(17,0,'Gen 314 left out. It is not listed by that number in October.',NO)
+rm=[(2026,k) for k in range(6,13)]+[(2027,1),(2027,2)];da.write(0,27,'Month',H);da.write(0,28,'February rooms starting',H);da.write(0,29,'October rooms starting',H)
+for i,(y,m_) in enumerate(rm):
+    da.write_datetime(1+i,27,D.datetime(y,m_,1),MF)
+    for j in(0,1): da.write_formula(1+i,28+j,f"=COUNTIFS({Q[j]},\">=\"&AB{i+2},{Q[j]},\"<\"&DATE(YEAR(AB{i+2}),MONTH(AB{i+2})+1,1))",N)
+da.set_column(27,29,12)
+c6=wb.add_chart({'type':'column'});leg_del=[]
+for nm_,col,k in(('February','AC',BL),('October plan','AD',OR)):
+    c6.add_series({'name':nm_,'categories':'=Data!$AB$2:$AB$10','values':f'=Data!${col}$2:${col}$10','fill':{'color':k,'transparency':20},'gap':45,'overlap':-5,'data_labels':{'value':True,'num_format':'#,##0;;','font':{'name':'Arial','size':9,'color':INK}}})
+c6.set_x_axis({'text_axis':True,'num_format':'mmm yy','num_font':fnt,'line':{'color':'#BFBFBF'},'major_tick_mark':'none'});c6.set_y_axis(yax(min=0,max=25,major_unit=5));frame(c6,'Rooms starting each month',700,360);ro.insert_chart('F2',c6)
 # ---- Cost
 co.set_column(0,0,44);co.set_column(1,1,16);co.set_column(2,2,3);co.set_column(3,3,44);co.set_column(4,4,16)
 co.write(0,0,'Cost',TT);co.set_row(0,26);co.write(1,0,'Yellow cells can be changed',NO)
@@ -180,11 +218,11 @@ c5.set_y_axis({'reverse':True,'num_font':{**fnt,'color':INK},'line':{'color':'#8
 fi.set_column(0,0,36);fi.set_column(1,1,13);fi.set_column(2,2,44);fi.set_column(3,3,15);fi.set_column(4,4,28)
 fi.write(0,0,'Questions for Fish',TT);fi.set_row(0,26);fi.write(1,0,'Fill in yellow',NO)
 for c,h in enumerate(['Item','October date','What we know','Actual or new date','Held up by']): fi.write(2,c,h,HL if c in(0,2,4) else H)
-for i,(l,d,k) in enumerate((('EXAMPLE: Room 100 paint','2026-10-01','Example row, delete'),('Gen 315 to 318 floor epoxy done','2026-12-16','Robert: not started'),('Gen 315 to 318 engines set','2026-11-20','Robert: now January 5'),('ERR 201 first coat paint','2026-10-26','Our crew was waiting on painters 10/9'),('ER 207 first coat paint','2026-11-02','Our crew was waiting on painters 10/9'),('ER 206 first coat paint','2026-11-09','Our crew was waiting on painters 10/9'),('ERR 201, 206, 207 studs moved',None,'Our crew was waiting on drywall 10/16'),('Precast finish','2026-12-09',''),('Permanent roof finish','2027-01-06','Rooftop conduit waited on roofers 10/9 and 10/16'),('Underground fuel tank finish','2027-01-28',''),('HV 105 GIS set','2026-11-24','Our log had it due 12/11'),('First electrical skid set','2026-12-31',''),('MDC-1 precast delay','2026-06-16','Holder logged 10 work days'),('Deep telecom delay, NW corner','2026-08-05','Holder logged 11 work days. Ours or theirs?'))):
+for i,(l,d,k) in enumerate((('EXAMPLE: Room 100 paint','2026-10-01','Example row, delete'),('Gen 315 to 318 floor epoxy done','2026-12-16','Robert: not started'),('Gen 315 to 318 engines set','2026-11-20','Robert: now January 5'),('Gen 319 to 324 engines set','2026-12-30',''),('Gen 325 to 328 engines set','2027-02-17',''),('ERR 201 first coat paint','2026-10-26','Our crew was waiting on painters 10/9'),('ER 207 first coat paint','2026-11-02','Our crew was waiting on painters 10/9'),('ER 206 first coat paint','2026-11-09','Our crew was waiting on painters 10/9'),('ERR 201, 206, 207 studs moved',None,'Our crew was waiting on drywall 10/16'),('Precast finish','2026-12-09',''),('Permanent roof finish','2027-01-06','Rooftop conduit waited on roofers 10/9 and 10/16'),('Underground fuel tank finish','2027-01-28',''),('HV 105 GIS set','2026-11-24','Our log had it due 12/11'),('First electrical skid set','2026-12-31',''),('MDC-1 precast delay','2026-06-16','Holder logged 10 work days'),('Deep telecom delay, NW corner','2026-08-05','Holder logged 11 work days. Ours or theirs?'))):
     r=3+i;ex=i==0;t=F(border=1,border_color=GR,italic=True,font_color='#8C8C8C') if ex else T
     fi.write(r,0,l,t)
     if d: fi.write_datetime(r,1,p(d),DT)
     else: fi.write(r,1,'',T)
     fi.write(r,2,k,t);fi.write(r,3,'' if not ex else D.datetime(2026,10,8),IND);fi.write(r,4,'' if not ex else 'Painter, short crew',INB);fi.set_row(r,20)
-for s in(sm,de,co,cc,fi,da): s.set_landscape();s.fit_to_pages(1,0 if s is da else 1);s.set_paper(1 if s is not sm else 17);s.set_margins(.4,.4,.4,.4)
+for s in(sm,de,ro,co,cc,fi,da): s.set_landscape();s.fit_to_pages(1,0 if s is da else 1);s.set_paper(1 if s is not sm else 17);s.set_margins(.4,.4,.4,.4)
 wb.close();print('half',hd(1),hd(2),'rows',n,RA)
