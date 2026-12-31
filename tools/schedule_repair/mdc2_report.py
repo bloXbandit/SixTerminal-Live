@@ -74,22 +74,29 @@ VZ.manpower(W,A,{k:W[half[k]][0] for k in half});VZ.hours(W,A)
 img(sm,'F2','manpower',900);img(sm,'F25','hours',900)
 MF=F(num_format='mmm yy',border=1,border_color=GR,align='center');hd=lambda k:W[half[k]][0]
 # ---- Delays
-de.set_column(0,0,42);de.set_column(1,3,12);de.set_column(4,4,3)
+de.set_column(0,0,42);de.set_column(1,3,12);de.set_column(4,4,24);de.set_column(5,5,24)
 de.write(0,0,'Holder February vs October',TT);de.set_row(0,26)
-for c,h in enumerate(['Item','February','October','Days moved']): de.write(1,c,h,HL if c==0 else H)
+for c,h in enumerate(['Item','February','October','Days moved','Delay by']): de.write(1,c,h,HL if c==0 else H)
 X=[('Building pad ready','2026-02-25','2026-04-20'),('Precast start','2026-04-02','2026-06-17'),('Precast erection finish','2026-08-07','2026-12-09'),('Permanent roof finish','2026-08-27','2027-01-06'),('Underground fuel tank finish','2026-09-25','2027-01-28'),('Last slab pour','2026-10-22','2027-03-25'),('Electrical room rough-in start','2026-06-04','2026-10-07'),('Electrical room rough-in finish','2026-11-18','2027-02-19'),('Gen 315 first epoxy coat','2026-08-31','2026-11-09'),('Gen 315 engine set','2026-09-22','2026-11-20'),('First GIS set','2026-12-29','2026-10-27'),('First electrical skid set','2026-10-09','2026-12-31'),('Energization start','2027-01-14','2027-03-10'),('Level 3 commissioning start PH1','2027-01-14','2027-05-11'),('Substantial Completion PH1','2027-06-07','2027-09-03'),('Substantial Completion PH2','2027-07-19','2027-10-15'),('Substantial Completion PH3','2027-08-30','2027-11-24')]
-p=D.datetime.fromisoformat
-for i,(l,a,b) in enumerate(X): de.write(2+i,0,l,T);de.write_datetime(2+i,1,p(a),DT);de.write_datetime(2+i,2,p(b),DT);de.write_formula(2+i,3,f'=C{i+3}-B{i+3}',S)
+p=D.datetime.fromisoformat;CT=F(border=1,border_color=GR,align='center')
+PT={k:'WBO' for k in('Building pad ready','Precast start','Precast erection finish','Permanent roof finish','Underground fuel tank finish','Last slab pour','Gen 315 first epoxy coat','Gen 315 engine set')};PT['First GIS set']='None, moved earlier'
+for i,(l,a,b) in enumerate(X): de.write(2+i,0,l,T);de.write_datetime(2+i,1,p(a),DT);de.write_datetime(2+i,2,p(b),DT);de.write_formula(2+i,3,f'=C{i+3}-B{i+3}',S);de.write(2+i,4,PT.get(l,'TBD'),CT)
 e=2+len(X)
-VZ.delays(X);img(de,'F2','delays',860)
+VZ.delays(X);img(de,'G2','delays',800)
 r=e+1
 for c,h in enumerate(['Commissioning start to completion, days','February','October','Change']): de.write(r,c,h,HL if c==0 else H)
 for i,(a,b,c,d) in enumerate((('2027-01-14','2027-06-07','2027-05-11','2027-09-03'),('2027-03-18','2027-07-19','2027-06-23','2027-10-15'),('2027-04-12','2027-08-30','2027-08-06','2027-11-24'))):
     q=r+1+i;de.write(q,0,f'PH{i+1}',T);z=lambda s:'DATE(%d,%d,%d)'%(p(s).year,p(s).month,p(s).day)
     de.write_formula(q,1,f'={z(b)}-{z(a)}',N);de.write_formula(q,2,f'={z(d)}-{z(c)}',N);de.write_formula(q,3,f'=C{q+1}-B{q+1}',S)
-r+=5
-for c,h in enumerate(["Delays logged in Holder's schedule",'Start','Finish','Work days']): de.write(r,c,h,HL if c==0 else H)
-for i,(l,a,b,d) in enumerate((('Snow days','2026-01-26','2026-02-02',6),('Snow days','2026-02-23','2026-03-02',6),('MDC-1 precast erection finish','2026-06-02','2026-06-16',10),('Deep telecom install, NW corner','2026-07-22','2026-08-05',11))): de.write(r+1+i,0,l,T);de.write_datetime(r+1+i,1,p(a),DT);de.write_datetime(r+1+i,2,p(b),DT);de.write(r+1+i,3,d,N)
+r=28
+de.write(r-1,0,'Who Held Us Up',F(bold=True,font_size=13))
+for c,h in enumerate(['Delay','Start','Finish','Calendar days','Delay by','Source']): de.write(r,c,h,HL if c==0 else H)
+HU=[('Snow days','2026-01-26','2026-02-02','Weather','Holder schedule'),('Snow days','2026-02-23','2026-03-02','Weather','Holder schedule'),('MDC-1 precast finishing late','2026-06-02','2026-06-16','WBO','Holder schedule'),('Deep telecom, NW corner','2026-07-22','2026-08-05','TBD','Holder schedule'),
+('Layout control points not issued','2026-09-10','2026-09-14','WBO','Raheel reports'),('Rooftop scaffolding','2026-09-16','2026-10-16','Holder','Raheel reports, log'),('House power trench, plumbing inspection','2026-09-30','2026-10-05','WBO (Bowers)','Jonathan reports'),('North ER rooms, paint then studs','2026-10-09','2026-10-16','WBO (paint, drywall)','Foreman log'),('South ER rooms, prefab hangers','2026-10-09','2026-10-16','JER','Foreman log'),
+('Barricades, pours 28 and 29','2026-10-30','2026-11-17','Holder','David reports'),('Rooftop ramps','2026-11-30','2026-12-15','WBO','Raheel reports'),('Road closures, no deliveries','2026-12-01','2026-12-03','TBD','David, Dashawn reports'),('Pour 32 leave-out, still open','2026-12-09','2026-12-21','Holder','David reports'),('Section F ceiling not finished','2026-12-11','2026-12-16','WBO','Dashawn reports')]
+for i,(l,a,b,w_,src_) in enumerate(HU):
+    q=r+1+i;de.write(q,0,l,T);de.write_datetime(q,1,p(a),DT);de.write_datetime(q,2,p(b),DT);de.write_formula(q,3,f'=C{q+1}-B{q+1}+1',N);de.write(q,4,w_,CT);de.write(q,5,src_,CT)
+de.write(r+len(HU)+1,0,'WBO: work by others. TBD: needs Fish. These overlap and mostly held one area, so do not add them up.',NO)
 # ---- Rooms
 rs=[[(k[0],v) for k,v in sorted(S_.items(),key=lambda x:x[1]) if k!=('Gen','314')] for S_ in(SF,SO)]
 assert len(rs[0])==len(rs[1])==66
@@ -167,13 +174,14 @@ cc.write(r+1,0,'Budgets are approximate. Door Security left out, budget not conf
 top=sorted(both,key=lambda k:-bd[k])[:12];VZ.codes([(pretty(k),bd[k],ud[k]) for k in top]);img(cc,'F2','codes',780)
 # ---- Fish
 fi.set_column(0,0,36);fi.set_column(1,1,13);fi.set_column(2,2,44);fi.set_column(3,3,15);fi.set_column(4,4,28)
-fi.write(0,0,'Questions for Fish',TT);fi.set_row(0,26);fi.write(1,0,'Fill in yellow',NO)
+fi.write(0,0,'Questions for Fish',TT);fi.set_row(0,26);fi.write(1,0,'Fill in dates. Correct Held up by where wrong.',NO)
 for c,h in enumerate(['Item','October date','What we know','Actual or new date','Held up by']): fi.write(2,c,h,HL if c in(0,2,4) else H)
+HB={'Gen 315 to 318 first epoxy coat':'WBO','Gen 315 to 318 engines set':'WBO, epoxy','ERR 201 first coat paint':'WBO, painters','ER 207 first coat paint':'WBO, painters','ER 206 first coat paint':'WBO, painters','ERR 201, 206, 207 studs moved':'WBO, drywall','Precast erection finish':'WBO','Permanent roof finish':'WBO, roofers','Underground fuel tank finish':'WBO','MDC-1 precast delay':'WBO'}
 for i,(l,d,k) in enumerate((('EXAMPLE: Room 100 paint','2026-10-01','Example row, delete'),('Gen 315 to 318 first epoxy coat','2026-11-09','Robert: not started'),('Gen 315 to 318 engines set','2026-11-20','Robert: now January 5'),('Gen 319 to 324 engines set','2026-12-30',''),('Gen 325 to 328 engines set','2027-02-17',''),('ERR 201 first coat paint','2026-10-26','Our crew was waiting on painters 10/9'),('ER 207 first coat paint','2026-11-02','Our crew was waiting on painters 10/9'),('ER 206 first coat paint','2026-11-09','Our crew was waiting on painters 10/9'),('ERR 201, 206, 207 studs moved',None,'Our crew was waiting on drywall 10/16'),('Precast erection finish','2026-12-09','Holder milestone says 9/25, erection rows run to 12/9'),('Permanent roof finish','2027-01-06','Rooftop conduit waited on roofers 10/9 and 10/16'),('Underground fuel tank finish','2027-01-28',''),('HV 105 GIS set','2026-11-24','Our log had it due 12/11'),('First electrical skid set','2026-12-31',''),('MDC-1 precast delay','2026-06-16','Holder logged 10 work days'),('Deep telecom delay, NW corner','2026-08-05','Holder logged 11 work days. Ours or theirs?'))):
     r=3+i;ex=i==0;t=F(border=1,border_color=GR,italic=True,font_color='#8C8C8C') if ex else T
     fi.write(r,0,l,t)
     if d: fi.write_datetime(r,1,p(d),DT)
     else: fi.write(r,1,'',T)
-    fi.write(r,2,k,t);fi.write(r,3,'' if not ex else D.datetime(2026,10,8),IND);fi.write(r,4,'' if not ex else 'Painter, short crew',INB);fi.set_row(r,20)
+    fi.write(r,2,k,t);fi.write(r,3,'' if not ex else D.datetime(2026,10,8),IND);fi.write(r,4,HB.get(l,'TBD') if not ex else 'WBO, painters',INB);fi.set_row(r,20)
 for s in(sm,de,ro,co,cc,fi,da): s.set_landscape();s.fit_to_pages(1,0 if s is da else 1);s.set_paper(1 if s is not sm else 17);s.set_margins(.4,.4,.4,.4)
 wb.close();print('half',hd(1),hd(2),'rows',n,RA)
