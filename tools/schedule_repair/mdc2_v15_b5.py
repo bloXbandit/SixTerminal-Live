@@ -67,6 +67,7 @@ def bucket(u):
     if S1('MV Ductbank|tie-in MV|MV Distribution|MSG to'):return 'Medium voltage'
     if g=='cx':return 'Commissioning support'
     if S1('OH Branch|Overhead Branch|Rough In Elec|Electrical OH/|OH Electrical/|Rough In/ FA') and not S1('^FA'):return 'Lighting and controls'
+    if S1('testing|MEG'):return 'Low voltage conduit and feeders'
     if S1('testing|start.?up|energiz|QA/QC|^set |skids|panel ?board|layout|MEG|install equip|station batt|set equipment'):return 'Equipment set, test and start up'
     if S1('lighting|install lights') or (ROOM.get(u,'').startswith('DH') and S1('hangers|ceiling grid dev')):return 'Lighting and controls'
     if g=='hv' and S1('pull|termination'):return 'Medium voltage'
@@ -88,20 +89,62 @@ def fitcap(us,target,cap):
     return tot(lo),lo
 fixv=sum(v[1] for v in BUD.values() if not v[3]);gro=sum(v[1] for v in BUD.values() if v[3]);DT=RD+DI_A;K=(DT-fixv)/gro
 print('direct total %.0f, budget %.0f, uplift on growing codes %.3f'%(DT,fixv+gro,K));r=[]
-CAPN=float(ARG[3]) if len(ARG)>3 else 12
+CAPN=13
+from k1 import known
+from known import norm
+def pth(u):
+    q=[];w=W.get(A[u].wbs_uid)
+    while w:q.append(w.name or '');w=W.get(w.parent_uid)
+    return ' / '.join(q)
+STEP_={1:1,2:3,3:5,4:6,5:7,6:8,7:9,8:10,9:11,10:12}
+KC,SRC,SCO={},{},{}
+def units(n):
+    t=0
+    for x,y in re.findall(r'(\d+) (?:thru|to) (\d+)',n):t+=int(y)-int(x)+1
+    if not t:
+        m=re.search(r'\(([^)]*,[^)]*)\)',n);t=len(m.group(1).split(',')) if m else 0
+    return t
+for u in work:
+    a=A[u];d=rem(u);k,w_=known(u,a,pth(u),0,d)
+    if k is None:
+        k=int(max(1,min(8,round(H0[u]*frac(u)/(d*hpd(u))))));w_='crew standard for the work type'
+        if GRP[u] in('sec','grd','dc','shore','sltg'):k=int(max(3,min(9,round(H0[u]*frac(u)/(d*hpd(u))/1.12))))
+    KC[u],SRC[u]=k,w_
+    es=D_(A[u].early_start[:10]);late=max(0,cnt(T[u][0],es,C5)) if es>T[u][0] else 0;n=a.name;rm_=ROOM.get(u,'')
+    sc=min(late,40)/40*.40                                   # room behind the October date
+    sc+=min(d,12)/12*.20                                      # long tasks can use another person, one day tasks cannot
+    if re.search(r'ERR|HVR',rm_):sc-=.20                      # single lineup rooms
+    elif re.match(r'ER ',rm_):sc+=.08                         # two skid lineups
+    if re.search(r'(?i)pull|feeder|raceway|overhead|OH ',n):sc+=.15
+    if re.search(r'(?i)MSB|primary|backup|MSG',n):sc+=.08
+    x_=units(n);sc+=min(x_,30)/30*.12
+    g_=re.match(r'Gen (\d+)',rm_)
+    if g_ and int(g_.group(1)) in(301,302,315,316,327,328):sc+=.07   # end rooms, longest runs from the MSBs
+    if 'West' in n:sc+=.03
+    if re.search(r'(?i)test|inspect|trim|layout|start',n):sc-=.12
+    SCO[u]=sc
+cap_=lambda u:min(CAPN,STEP_.get(KC[u],KC[u]))
+B0,B1={},{}
+for b in BUD:
+    us=[u for u in work if BK[u]==b];B0[b]=sum(KC[u]*rem(u)*hpd(u) for u in us);B1[b]=sum(cap_(u)*rem(u)*hpd(u) for u in us)
+TG={}
 for b,(c,bd,us_,gr) in BUD.items():
-    us=[u for u in work if BK[u]==b];t=max(0,bd*(K if gr else 1)-us_);a_,k=fitcap(us,t,CAPN)
-    typ=lambda u:re.sub(r'[\d(].*','',A[u].name)
-    tw=collections.Counter()
-    for u in us:tw[typ(u)]+=rem(u)*hpd(u)
-    for u in sorted(us,key=lambda u:(-tw[typ(u)],typ(u),str(T[u][0]))):
+    if not gr:TG[b]=max(B0[b],min(B1[b],bd-us_))
+for b in('Low voltage conduit and feeders','Mechanical power wiring'):TG[b]=min(B0[b]+.8*(B1[b]-B0[b]),BUD[b][1]*K-BUD[b][2])
+rest=[b for b in BUD if b not in TG];th=(RD-sum(TG.values())-sum(B0[b] for b in rest))/sum(B1[b]-B0[b] for b in rest);print('share of the bump used on the other codes %.2f'%th)
+for b in rest:TG[b]=B0[b]+max(0,min(1,th))*(B1[b]-B0[b])
+for b,(c,bd,us_,gr) in BUD.items():
+    us=[u for u in work if BK[u]==b];h=B0[b]
+    for u in us:CR[u]=KC[u]
+    steps=sorted([(SCO[u]-.22*q*3/max(3,KC[u]),str(T[u][0]),u) for u in us for q in range(int(cap_(u)-KC[u]))],key=lambda x:(-x[0],x[1]))
+    for sc,_,u in steps:
         d=rem(u)*hpd(u)
-        if a_+d<=t+d/2 and CR[u]<CAPN:CR[u]+=1;a_+=d
-    cs=collections.Counter(CR[u] for u in us);r.append(a_)
-    print(f'{b:34s} n{len(us):4d} budget {bd:7,.0f} used {us_:7,.0f} target left {t:8,.0f} got {a_:8,.0f} mult {k:.2f} crews {sorted(cs.items())}')
+        if h+d<=TG[b]+d/2:CR[u]+=1;h+=d
+    r.append(h);up_=collections.Counter(f'{KC[u]}>{CR[u]}' for u in us)
+    print(f'{b:34s} n{len(us):4d} budget {bd:7,.0f} used {us_:7,.0f} your counts {B0[b]:8,.0f} loaded {h:8,.0f} max {B1[b]:8,.0f} {up_.most_common(9)}')
 resid=RD-sum(r)
 # nudge whole crews on the largest rows until the residual is small
-for u in sorted([u for u in work if BUD[BK[u]][3] and CR[u]<CAPN],key=lambda u:-rem(u)*hpd(u)) if abs(resid)<8000 else []:
+for u in sorted([u for u in work if BUD[BK[u]][3] and KC[u]<CR[u]<cap_(u)],key=lambda u:-rem(u)*hpd(u)) if abs(resid)<8000 else []:
     d=rem(u)*hpd(u)
     if abs(resid)>=d and (resid>0 or CR[u]>3):CR[u]+=1 if resid>0 else -1;resid-=d if resid>0 else -d
 print('left over after whole crews %.0f h (goes to forward supervision)'%resid)
@@ -265,7 +308,7 @@ WHY={'assumed':'Assumed done from the October schedule. Confirm in field.','fiel
 for u,a in A.items():
     v=HRS.get(u);a.planned_labor_units=a.actual_labor_units=a.remaining_labor_units=0.;c=[]
     if v:
-        a.planned_labor_units,a.actual_labor_units,a.remaining_labor_units=v[0],v[1],v[2];a.udfs['Number of Electricians']=str(v[3])
+        a.planned_labor_units,a.actual_labor_units,a.remaining_labor_units=v[0],v[1],v[2];a.udfs['Number of Electricians']=str(int(v[3]))
         g=GRP.get(u)
         if g in('gen','hall') and v[2]>0:x=round(v[2]*(1-(bg if g=='gen' else bh)));grow+=x;c.append('Includes October growth.')
     if u in ST and a.activity_id[:8]!='MDC2.REC':
@@ -302,4 +345,4 @@ for r_ in openpyxl.load_workbook(glob.glob(S+'mdc2_pbi/*Actual_Hours_MDC2*')[0])
 print('week: ours all / direct / workers at 50h / Power BI projection')
 for e in sorted(wkh):print(e,round(wkh[e]),round(dirw[e]),round(wkh[e]/50),round(pj.get(e,0)))
 print({ph:(A[CXP[ph]['m3s']].early_start[:10],A[CXP[ph]['msc']].early_finish[:10]) for ph in'123'})
-pickle.dump(dict(p=p,HRS=HRS,LOG=dict(LOG),ST=ST,T=T,GRP=GRP,ROOM=ROOM,ORIG=ORIG,CXP=CXP,P=P,LANE=LANE,H0=H0,CREWT=CREWT,BK=BK,BUD=BUD,K=K),open(S+'work/b5.pkl','wb'))
+pickle.dump(dict(p=p,HRS=HRS,LOG=dict(LOG),ST=ST,T=T,GRP=GRP,ROOM=ROOM,ORIG=ORIG,CXP=CXP,P=P,LANE=LANE,H0=H0,CREWT=CREWT,BK=BK,BUD=BUD,K=K,KC=KC,SRC=SRC),open(S+'work/b5.pkl','wb'))

@@ -126,7 +126,7 @@ for ph in '123':
         w=rr[0].wbs_uid;seenw.add((w,rm))
         for k in('lof','low','loh','pf','clean'):
             if R[k]:a=fromoct(R[k][0],w,'er',rm);LANE[a.uid]=('ER-'+k,ph)
-        bd=new(f'{g}.2100',f'Install Bus Duct ({rm})',w,8);s=T[next(a.uid for a,k in zip(rr,ERK) if k=='skid')][1];T[bd.uid]=[wadd(s,1),wadd(s,5)];ROOM[bd.uid]=rm;LANE[bd.uid]=('ER-bus',ph)
+        bd=new(f'{g}.2100',f'Install Bus Duct ({rm})',w,10);s=T[next(a.uid for a,k in zip(rr,ERK) if k=='skid')][1];T[bd.uid]=[wadd(s,1),wadd(s,5)];ROOM[bd.uid]=rm;LANE[bd.uid]=('ER-bus',ph)
         GRP[bd.uid]='bus';H0[bd.uid]=15429/24;LOG['added'].append((bd.activity_id,bd.name,1))
         for a in rows(rf'^Fire Alarm.*/ ER {old}$'):
             if a.uid in ROOM or a.activity_id.startswith('MDC2.FA.X'):continue

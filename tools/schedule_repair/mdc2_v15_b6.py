@@ -6,13 +6,13 @@ import openpyxl,html
 from openpyxl.styles import Font,PatternFill,Alignment
 Q=pickle.load(open(S+'work/b5.pkl','rb')) if 0 else __import__('pickle').load(open(S+'work/b5.pkl','rb'))
 p=Q['p'];HRS=Q['HRS'];LOG=Q['LOG'];ST=Q['ST'];A={a.uid:a for a in p.activities}
-OUT=S+'MDC2_v16.xml'
+OUT=S+'MDC2_v17.xml'
 for t in p.udf_types:
     if t.title=='COMMENTS':t.uid,t.title='579','Comments'
     else:t.uid='129'
 for a in p.activities:
     if 'COMMENTS' in a.udfs:a.udfs['Comments']=a.udfs.pop('COMMENTS')
-p.name='MDC-2 INT v16';p.id='25-1539-MDC2-R2'
+p.name='MDC-2 INT v17';p.id='25-1539-MDC2-R3'
 r0=[w for w in p.wbs_nodes if not w.parent_uid or w.parent_uid not in {x.uid for x in p.wbs_nodes}];print('roots',[(w.uid,w.name,w.parent_uid) for w in r0]);r0[0].name=p.name
 raw0=write_p6_xml(p,OUT,include_resources=False)
 raw=open(OUT,encoding='utf-8').read()
@@ -42,7 +42,7 @@ for u,v in sorted(HRS.items(),key=lambda q:A[q[0]].activity_id):
     if v[0]<=0:continue
     ws.append(['MDC-2-DIR',A[u].activity_id,A[u].status,None,None,'Labor',f(v[0]),f(v[2]),f(v[1]),None]);n+=1
     for i,x in enumerate((v[0],v[2],v[1])):tot[i]+=x
-wb.save(S+'MDC2_v16_assignments_import.xlsx');print('assign rows',n,[round(x,1) for x in tot],hd,wb.sheetnames)
+wb.save(S+'MDC2_v17_assignments_import.xlsx');print('assign rows',n,[round(x,1) for x in tot],hd,wb.sheetnames)
 # ---- change list ----
 wb=openpyxl.Workbook();wb.remove(wb.active)
 def tab(n,h,rows,w):
@@ -61,9 +61,14 @@ br=[(b,c,bd,round(us),round(bk[b][1]),round(us+bk[b][1]),bk[b][0]) for b,(c,bd,u
 br.append(('Total direct','',sum(x[2] for x in br),sum(x[3] for x in br),sum(x[4] for x in br),sum(x[5] for x in br),sum(x[6] for x in br)))
 tab('Budget by code',['Scope','Cost code','Budget hours','Used thru 12-6','Hours left in schedule','Used plus left','Open activities'],br,[36,30,14,16,22,16,16])
 for x in br:print(x)
+ty=collections.defaultdict(list)
+for u in Q['BK']:
+    if u in A:ty[(re.sub(r'\s+',' ',re.sub(r'\b(ERR?|MV|HVR?|Gen|GL|DH) ?\d+(-R)?\b|\(.*?\)|\*\*|- ?$|-\s*$',' ',re.sub(r'[A-Z]+-CUP-\d+ - ','CUP lineup ',A[u].name))).strip(' -'),Q['KC'][u],Q['SRC'][u])].append(HRS[u][3])
+cw=[(n,k,min(v),max(v),round(sum(v)/len(v),1),len(v),w) for (n,k,w),v in sorted(ty.items())]
+tab('Crew counts',['Activity type','Starting count','Low','High','Average','Activities','Starting count from'],cw,[62,15,9,9,10,11,40])
 tab('Confirm status',['Activity ID','Activity','Status loaded','Start','Finish'],con,[30,70,18,13,13])
 tab('Ties changed',['Predecessor','Successor','Change'],[x for x in LOG['tie_changed']]+[(a,b,'Removed: '+c) for a,b,c in LOG['tie_dropped']],[30,30,80])
 tab('Crew ties added',['Crew comes from','Goes to'],Q['CREWT'],[34,34])
 tab('Room renumbering',['Old ID','New ID','Room'],LOG['renumbered'],[30,34,14])
 tab('Removed rows',['Activity ID','Activity','Hours','Why'],[(a,b,round(c),d) for a,b,c,d in LOG['removed']],[30,55,10,80])
-wb.save(S+'MDC2_v16_change_list.xlsx');print('confirm',len(con),{k:len(v) for k,v in LOG.items()})
+wb.save(S+'MDC2_v17_change_list.xlsx');print('confirm',len(con),{k:len(v) for k,v in LOG.items()})
