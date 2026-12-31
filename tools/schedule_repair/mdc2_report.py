@@ -46,8 +46,8 @@ da.freeze_panes(1,1);da.set_column(0,13,11);da.set_row(0,30)
 rg=lambda c,a=R0,z=RN:f"=Data!${c}${a}:${c}${z}"
 # ---- Summary
 sm.set_column(0,0,31);sm.set_column(1,3,13);sm.set_column(4,20,9.5)
-sm.write(0,0,'MDC-2 Manpower: Baseline vs October',TT);sm.set_row(0,26)
-for c,h in enumerate(['','Baseline','October','Change']): sm.write(1,c,h,HL if c==0 else H)
+sm.write(0,0,'MDC-2 Manpower: Baseline vs October Plan',TT);sm.set_row(0,26)
+for c,h in enumerate(['','Baseline','October plan','Change']): sm.write(1,c,h,HL if c==0 else H)
 rows=[('Total hours',f'=SUM({rg("B")[1:]})',f'=SUM({rg("C")[1:]})',N,S),
 ('Peak workers',f'=MAX({rg("E")[1:]})',f'=MAX({rg("F")[1:]})',N,S),
 ('Peak week',f'=INDEX({rg("A")[1:]},MATCH(B4,{rg("E")[1:]},0))',f'=INDEX({rg("A")[1:]},MATCH(C4,{rg("F")[1:]},0))',DT,S),
@@ -58,10 +58,12 @@ for i,(l,a,b,fm,_) in enumerate(rows):
     r=2+i;sm.write(r,0,l,TB)
     for c,v in((1,a),(2,b)): (sm.write_formula if isinstance(v,str) else sm.write_datetime)(r,c,v,fm)
     sm.write_formula(r,3,f'=ROUND(C{r+1},0)-ROUND(B{r+1},0)',S if fm is N else SD)
-for c,h in enumerate(['Through 12/6/26','Baseline','October','Actual']): sm.write(10,c,h,HL if c==0 else H)
+for c,h in enumerate(['As of 12/6/26','Baseline','October plan','Actual']): sm.write(10,c,h,HL if c==0 else H)
 sm.write(11,0,'Hours used',TB);sm.write_formula(11,1,f'=Data!H{RA}',N);sm.write_formula(11,2,f'=Data!I{RA}',N);sm.write_formula(11,3,f'=Data!J{RA}',NB)
 sm.write(12,0,'Hours left',TB);sm.write_formula(12,1,'=B3-D12',N);sm.write_formula(12,2,'=C3-D12',N);sm.write(12,3,'',T)
-sm.write(13,0,'Workers that week',TB);sm.write_formula(13,1,f'=Data!E{RA}',N);sm.write_formula(13,2,f'=Data!F{RA}',N);sm.write_formula(13,3,f'=Data!G{RA}',NB)
+sm.write(13,0,'Hours used 10/12 to 12/6',TB)
+RS=R0+[w[0] for w in W].index(D.date(2026,10,18))
+for c,k,fm in((1,'B',N),(2,'C',N),(3,'D',NB)): sm.write_formula(13,c,f'=SUM(Data!{k}{RS}:{k}{RA})',fm)
 sm.write(14,0,'Average workers needed to finish',TB)
 nb=sum(1 for w in W if w[0]>last and w[1]>0);no=sum(1 for w in W if w[0]>last and w[2]>0)
 sm.write_formula(14,1,f'=B13/COUNTIF(Data!B{RA+1}:B{RN},">0")/Cost!B6',N);sm.write_formula(14,2,f'=C13/COUNTIF(Data!C{RA+1}:C{RN},">0")/Cost!B6',N);sm.write(14,3,'',T)
@@ -74,10 +76,10 @@ def frame(c,t,w,h,leg='top'):
 leg_del=[]
 # chart 1
 c1=wb.add_chart({'type':'column'})
-for nm,col,k in(('Baseline','E',BL),('October','F',OR)): c1.add_series({'name':nm,'categories':rg('A'),'values':rg(col),'fill':{'color':k,'transparency':62},'border':{'color':'#FFFFFF','width':.25},'gap':3,'overlap':100})
+for nm,col,k in(('Baseline','E',BL),('October plan','F',OR)): c1.add_series({'name':nm,'categories':rg('A'),'values':rg(col),'fill':{'color':k,'transparency':62},'border':{'color':'#FFFFFF','width':.25},'gap':3,'overlap':100})
 l1=wb.add_chart({'type':'line'})
 for nm,col,k in(('Baseline curve','K',BL),('October curve','L',OR)): l1.add_series({'name':nm,'categories':rg('A'),'values':rg(col),'line':{'color':k,'width':2.25},'smooth':True})
-l1.add_series({'name':'Actual','categories':rg('A'),'values':rg('G'),'line':{'color':INK,'width':2.75},'smooth':False})
+l1.add_series({'name':'Actual through 12/6/26','categories':rg('A'),'values':rg('G'),'line':{'color':INK,'width':2.75},'smooth':False})
 def lab(col,txt,k,i,pos): 
     l1.add_series({'name':txt,'categories':rg('A'),'values':rg(col),'line':{'none':True},'marker':{'type':'none'},'y_error_bars':{'type':'percentage','value':100,'direction':'minus','end_style':0,'line':{'color':k,'width':1.5,'dash_type':'dash'}},
      'data_labels':{'custom':[({'value':txt} if j==i else {'delete':True}) for j in range(n)],'value':True,'position':pos,'font':{'name':'Arial','size':9,'bold':True,'color':INK}}})
@@ -87,7 +89,7 @@ c1.combine(l1);leg_del=[2,3,5,6];c1.set_x_axis(xax);c1.set_y_axis(yax(min=0,max=
 frame(c1,'Workers per week',900,400);sm.insert_chart('F2',c1,{'x_offset':12})
 # chart 2 & 3
 c2=wb.add_chart({'type':'line'});leg_del=[]
-for nm,col,k,w_ in(('Baseline','H',BL,2.5),('October','I',OR,2.5),('Actual','J',INK,3)):
+for nm,col,k,w_ in(('Baseline','H',BL,2.5),('October plan','I',OR,2.5),('Actual through 12/6/26','J',INK,3)):
     i=(RA-R0) if col=='J' else n-1
     c2.add_series({'name':nm,'categories':rg('A'),'values':rg(col),'line':{'color':k,'width':w_},'smooth':False,'data_labels':{'value':True,'position':'above','num_format':'#,##0','font':{'name':'Arial','size':9,'bold':True,'color':INK},'custom':[({} if j==i else {'delete':True}) for j in range(n)]}})
 c2.set_x_axis(xax);c2.set_y_axis(yax(min=0,max=900000,major_unit=150000,num_format='#,##0,"k"'));frame(c2,'Running total hours',690,330);sm.insert_chart('A24',c2,{'y_offset':4})
@@ -102,7 +104,7 @@ for i,(y,m) in enumerate(mon):
     da.write_formula(1+i,16,f'=({q("F")}-{q("E")})/COUNTIFS(A${R0}:A${RN},">="&P{i+2},A${R0}:A${RN},"<"&{e})',F(num_format='+#,##0;-#,##0;0',border=1,border_color=GR,align='center'))
 c3=wb.add_chart({'type':'column'});m=len(mon)
 c3.add_series({'name':'October vs baseline','categories':f'=Data!$P$2:$P${m+1}','values':f'=Data!$Q$2:$Q${m+1}','fill':{'color':OR},'points':[{'fill':{'color':BL if k<(2026,12) else OR}} for k in mon],'gap':35,'data_labels':{'value':True,'num_format':'+#,##0;-#,##0;0','font':{'name':'Arial','size':9,'color':INK}}})
-c3.set_x_axis({'text_axis':True,'num_format':'mmm yy','num_font':{**fnt,'rotation':-45},'label_position':'low','line':{'color':'#8C8C8C'},'major_tick_mark':'none'});c3.set_y_axis(yax(visible=False,major_gridlines={'visible':False}));frame(c3,'Workers needed: October vs baseline, average week',735,330,None);sm.insert_chart('H24',c3,{'x_offset':14,'y_offset':4})
+c3.set_x_axis({'text_axis':True,'num_format':'mmm yy','num_font':{**fnt,'rotation':-45},'label_position':'low','line':{'color':'#8C8C8C'},'major_tick_mark':'none'});c3.set_y_axis(yax(visible=False,major_gridlines={'visible':False}));frame(c3,'Workers needed: October plan vs baseline, average week',735,330,None);sm.insert_chart('H24',c3,{'x_offset':14,'y_offset':4})
 # ---- Delays
 de.set_column(0,0,42);de.set_column(1,3,12);de.set_column(4,4,3)
 de.write(0,0,'Holder February vs October',TT);de.set_row(0,26)
