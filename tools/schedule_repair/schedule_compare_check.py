@@ -8,7 +8,7 @@ for r in wb['Weekly'].iter_rows(min_row=2,max_col=19,values_only=True):
     w=r[1].date();n[r[0]]+=1;A[r[0],w]+=r[16] or 0;H[r[0]]+=r[10] or 0;ids[r[0]].add(r[2])
     for i,k in((4,'Phase'),(5,'Area'),(7,'Work Type'),(17,'Basis')):tags[r[0],k][r[i]]+=1
 print('errors',err,dict(n),{k:round(v) for k,v in H.items()})
-for s,f in(('Baseline','feb'),('Progress','oct')):
+for s,f in(('Baseline','feb'),('Prior Update','oct')):
     O=json.load(open(S+f'work/{f}.json'));E=collections.defaultdict(float)
     for k,o in O.items():
         if k not in ids[s]:continue
