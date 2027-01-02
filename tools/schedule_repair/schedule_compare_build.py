@@ -19,7 +19,7 @@ def hdr(ws,r,hs,w):
     ws.row_dimensions[r].height=30;ws.freeze_panes=f'A{r+1}'
 st=wb.create_sheet('Start Here');dash=wb.create_sheet('Preview')
 IH=['Activity ID','Activity Name','Start','Finish','Labor Hours','WBS (optional)','Phase (optional)','Area (optional)','Work Type (optional)'];IW=[28,62,13,13,13,32,18,24,24]
-src={'Baseline':'feb','Prior Update':'oct'};cnt={}
+src={};cnt={}
 for s in SETS:
     ws=wb.create_sheet(s);hdr(ws,1,IH,IW)
     if s in src:
@@ -29,6 +29,13 @@ for s in SETS:
         cnt[s]=r-2
         for row in ws.iter_rows(min_row=2,max_row=r-1,min_col=3,max_col=4):
             for c in row:c.number_format='m/d/yy'
+MN={m:i for i,m in enumerate('January February March April May June July August September October November December'.split(),1)}
+ws=wb['Baseline'];tb=0
+for r in openpyxl.load_workbook(glob.glob(S+'mdc2_pbi/*Actual_Hours_MDC2*')[0]).active.iter_rows(values_only=True):
+    if str(r[0]).isdigit() and r[4]:
+        e=D.date(int(r[0]),MN[r[2]],int(r[3]));ws.append([f'BASE.{e:%Y%m%d}',f'Baseline hours, week ending {e.month}/{e.day}/{e:%y}',e-D.timedelta(6),e,float(r[4]),None,'Not split','Not split','Not split']);tb+=float(r[4])
+for row in ws.iter_rows(min_row=2,min_col=3,max_col=5):row[0].number_format=row[1].number_format='m/d/yy';row[2].number_format='#,##0'
+cnt['Baseline']=tb
 ws=wb['Progress']
 for r in json.load(open(S+'work/v17rows.json')):ws.append(r[:2]+[D.date.fromisoformat(r[2]),D.date.fromisoformat(r[3])]+r[4:])
 for row in ws.iter_rows(min_row=2,min_col=3,max_col=5):
@@ -152,7 +159,7 @@ for i,(n,df,o) in enumerate(opt):
     R=3+i;d.cell(R,1,n).font=F(bold=True);c=d.cell(R,2,df);c.font=F(color='0000FF');c.fill=INP
     dv=DataValidation(type='list',formula1=fm,allow_blank=False,showErrorMessage=False);d.add_data_validation(dv);dv.add(c)
 d['A2']='Pick from the yellow boxes. The chart and table follow.';d['A2'].font=F(color='666666')
-TR=34;NW=130
+TR=35;NW=130
 cols=[('Actual','Actual',0),('Baseline','Baseline',0),('Progress','Progress',0),('What If','Progress',1),('Prior Update','Prior Update',0)]
 w=lambda c:f'Weekly!${c}$2:${c}${WK+1}'
 crit=lambda c,n:f'{w(c)},IF($B${n}="All","*",$B${n})'
@@ -172,6 +179,7 @@ for j,(n_,s_,wi) in enumerate(cols[:4],4):
     for r_,fx,nf in((4,th,'#,##0'),(5,th+'*Settings!$B$9','$#,##0'),(6,f'MAX({rg})','#,##0'),(7,f'IF(MAX({rg})=0,"",INDEX($A${TR+1}:$A${TR+NW},MATCH(MAX({rg}),{rg},0)))','m/d/yy')):
         x=d.cell(r_,j,f'=IF({NOIF},"",{fx})' if wi else '='+fx);x.font=F();x.number_format=nf;x.alignment=Alignment(horizontal='right')
 for r_,n_ in((4,'Hours'),(5,'Cost'),(6,'Peak week value'),(7,'Peak week'),(8,'Budget')):d.cell(r_,3,n_).font=F(bold=True)
+x=d.cell(9,3,'Over baseline');x.font=F(bold=True);x=d.cell(9,6,'=IF(OR(E5=0,$B$4<>"All",$B$5<>"All",$B$6<>"All",$B$7<>"All"),"",F5-E5)');x.font=F(bold=True);x.number_format='$#,##0;-$#,##0';x.alignment=Alignment(horizontal='right')
 bq=f'{w("A")},"Budget",{crit("E",4)},{crit("F",5)},{crit("H",6)}'
 x=d.cell(8,4,f'=SUMIFS({w("M")},{bq})');x.font=F();x.number_format='$#,##0;-$#,##0;"Not entered"';x.alignment=Alignment(horizontal='right')
 d.cell(3,3).fill=HF
@@ -185,10 +193,10 @@ bc.set_categories(Reference(d,min_col=1,min_row=TR+1,max_row=TR+NW))
 lc=AreaChart();lc.add_data(Reference(d,min_col=2,min_row=TR,max_row=TR+NW),titles_from_data=True);clr(lc.series[0],'tx1',55000);bc+=lc
 lw=LineChart();lw.add_data(Reference(d,min_col=5,min_row=TR,max_row=TR+NW),titles_from_data=True);lw.series[0].graphicalProperties.line.solidFill='00A888';lw.series[0].graphicalProperties.line.width=20000;lw.series[0].smooth=False;bc+=lw
 bc.x_axis.number_format='mmm yy';bc.x_axis.tickLblSkip=8;bc.x_axis.tickMarkSkip=8;bc.x_axis.delete=False;bc.y_axis.delete=False;bc.y_axis.number_format='#,##0';bc.legend.position='t';bc.legend.overlay=False
-d.add_chart(bc,'A10')
+d.add_chart(bc,'A11')
 # ---- Start here ----
 st.sheet_view.showGridLines=False;st.column_dimensions['A'].width=4;st.column_dimensions['B'].width=100
-T=[('Schedule Compare',16,1),('',10,0),('To update',12,1),('1. Paste the original schedule into Baseline, and the latest update into Progress. Clear the old rows first and keep the header row.',10,0),('2. Paste weekly payroll hours into Actuals.',10,0),('3. Save. Check the Preview tab, then refresh Power BI.',10,0),('',10,0),('Columns to paste',12,1),('Activity ID, Activity Name, Start, Finish and Labor Hours. WBS, Phase, Area and Work Type are optional. Example: MDC2.PH1.ER.208.1020, Overhead Rough In Electrical (ER 208), 10/19/26, 10/23/26, 400',10,0),(f'Room for {CAP:,} activities per tab.',10,0),('',10,0),('Budget and what if',12,1),('Budget tab: enter hours or dollars by phase, area or work type. Leave a column blank to mean All. Names must match the ones on the Settings tab.',10,0),('Settings tab, What if: pick an area or work type and a crew change, like Pulls 20%. It adds hours and cost to Progress and keeps the dates the same.',10,0),('',10,0),('If a schedule has no hours',12,1),('Hours are estimated from work days times the crew size on the Settings tab, for electrical work only. Those rows are marked Estimated.',10,0),('Leave Labor Hours blank to get an estimate. Enter 0 if the activity has no hours. Holder schedules have no hours, so Baseline and Prior Update are estimates in this example.',10,0),('',10,0),('Using it for another project',12,1),('If the data already has phase, area or work type columns, paste those in and they are used as is.',10,0),('If not, change the keyword lists on the Settings tab to match how that project names its activities.',10,0),('',10,0),('Settings',12,1),('Yellow boxes can be changed: hours per person, work days per week, crew sizes, and the keywords that sort activities by area and work type. When more than one keyword matches, the lowest one on the list wins.',10,0),('',10,0),('Example data loaded now',12,1),('Baseline: Holder Exhibit S printed 2/3/26. Progress: MDC-2 v17 working schedule with its own hours. Prior Update: Holder Exhibit S printed 10/12/26. Actuals: MDC-2 payroll, week ending 3/1/26 to 12/6/26.',10,0),('Crew sizes: JER electrician counts from MDC-1 and MDC-3, plus standard crews where there was no count.',10,0),('',10,0),('Do not edit Calc, Weekly or Lists. Power BI reads the Weekly table.',10,1)]
+T=[('Schedule Compare',16,1),('',10,0),('To update',12,1),('1. Paste the original schedule into Baseline, and the latest update into Progress. Clear the old rows first and keep the header row.',10,0),('2. Paste weekly payroll hours into Actuals.',10,0),('3. Save. Check the Preview tab, then refresh Power BI.',10,0),('',10,0),('Columns to paste',12,1),('Activity ID, Activity Name, Start, Finish and Labor Hours. WBS, Phase, Area and Work Type are optional. Example: MDC2.PH1.ER.208.1020, Overhead Rough In Electrical (ER 208), 10/19/26, 10/23/26, 400',10,0),(f'Room for {CAP:,} activities per tab.',10,0),('',10,0),('Budget and what if',12,1),('Budget tab: enter hours or dollars by phase, area or work type. Leave a column blank to mean All. Names must match the ones on the Settings tab.',10,0),('Settings tab, What if: pick an area or work type and a crew change, like Pulls 20%. It adds hours and cost to Progress and keeps the dates the same.',10,0),('',10,0),('If a schedule has no hours',12,1),('Hours are estimated from work days times the crew size on the Settings tab, for electrical work only. Those rows are marked Estimated.',10,0),('Leave Labor Hours blank to get an estimate. Enter 0 if the activity has no hours. Do not compare an estimated set against a set with real hours. Costs will not line up.',10,0),('',10,0),('Using it for another project',12,1),('If the data already has phase, area or work type columns, paste those in and they are used as is.',10,0),('If not, change the keyword lists on the Settings tab to match how that project names its activities.',10,0),('',10,0),('Settings',12,1),('Yellow boxes can be changed: hours per person, work days per week, crew sizes, and the keywords that sort activities by area and work type. When more than one keyword matches, the lowest one on the list wins.',10,0),('',10,0),('Example data loaded now',12,1),('Baseline: original MDC-2 baseline hours from Power BI, weekly totals only, so it does not filter by phase, area or work type. Progress: MDC-2 v17 working schedule with its own hours. Prior Update: empty. Actuals: MDC-2 payroll, week ending 3/1/26 to 12/6/26.',10,0),('Crew sizes: JER electrician counts from MDC-1 and MDC-3, plus standard crews where there was no count.',10,0),('',10,0),('Do not edit Calc, Weekly or Lists. Power BI reads the Weekly table.',10,1)]
 for i,(x,z,bd) in enumerate(T,1):
     c=st.cell(i,2,x);c.font=F(size=z,bold=bool(bd),color=NAVY if bd and z>10 else '000000');c.alignment=Alignment(wrap_text=True,vertical='top')
 wb._sheets=[wb[n] for n in('Start Here','Preview','Baseline','Progress','Prior Update','Actuals','Budget','Settings','Weekly','Calc','Lists')]
